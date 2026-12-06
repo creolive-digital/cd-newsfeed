@@ -118,7 +118,7 @@ sudo install -d -o sinhala-news -g sinhala-news -m 700 /var/lib/sinhala-news/tel
 sudo install -d -o sinhala-news -g sinhala-news -m 700 /var/lib/sinhala-news/telegram/media
 ```
 
-The workflow provisions these directories on future authorized deployments. It does not set Telegram secrets or authenticate an account. Configure the environment paths explicitly; defaults under App_Data are intended for local development.
+The workflow provisions these directories on authorized deployments and installs private configuration from encrypted Actions secrets, as described below. Account authentication is completed interactively before deployment. Defaults under App_Data are intended for local development.
 
 ### GitHub Actions deployment with private Telegram settings
 

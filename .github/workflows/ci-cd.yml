@@ -17,6 +17,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Verify private deployment configuration using isolated fixtures
+        run: bash tests/deployment/configure-telegram.test.sh
+
       - name: Set up Node for bundled web assets
         uses: actions/setup-node@v4
         with:
