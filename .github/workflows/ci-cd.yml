@@ -161,5 +161,13 @@ jobs:
             sudo install -d -o sinhala-news -g sinhala-news -m 700 /var/lib/sinhala-news/telegram
             sudo install -d -o sinhala-news -g sinhala-news -m 700 /var/lib/sinhala-news/telegram/media
             sudo chown -R sinhala-news:sinhala-news /var/www/sinhala-news/wwwroot/uploads
-            sudo systemctl restart sinhala-news.service
+            # Release the single Telegram client owner before validating the private session.
+            sudo systemctl stop sinhala-news.service
+            if ! sudo systemd-run --quiet --wait --pipe --collect --unit=sinhala-news-telegram-check --uid=sinhala-news --gid=sinhala-news --working-directory=/var/www/sinhala-news --property=EnvironmentFile=/etc/sinhala-news/sinhala-news.env --property=RuntimeMaxSec=120 /usr/bin/dotnet /var/www/sinhala-news/cd-newsfeed.dll --telegram-auth; then
+              sudo systemctl start sinhala-news.service
+              echo 'Telegram session validation failed. The website was restarted; interactive server reauthentication may be needed.' >&2
+              exit 1
+            fi
+            sudo systemctl start sinhala-news.service
             sudo systemctl is-active --quiet sinhala-news.service
+            curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 3 --output /dev/null http://127.0.0.1:4050/api/news/categories
