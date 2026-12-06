@@ -9,9 +9,12 @@ public class AppDbContext : DbContext
 {
     private readonly IHubContext<FeedHub>? _hub;
 
-    public AppDbContext(DbContextOptions<AppDbContext> options, IHubContext<FeedHub>? hub = null) : base(options)
+    private readonly bool _enableTelegramEvents;
+    public AppDbContext(DbContextOptions<AppDbContext> options, IHubContext<FeedHub>? hub = null,
+        Microsoft.Extensions.Options.IOptions<TelegramOptions>? telegramOptions = null) : base(options)
     {
         _hub = hub;
+        _enableTelegramEvents = telegramOptions?.Value.EnableRealTimeUpdates ?? true;
     }
 
     public DbSet<User> Users => Set<User>();
@@ -24,9 +27,24 @@ public class AppDbContext : DbContext
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<NewsSource> NewsSources => Set<NewsSource>();
     public DbSet<NewsFetcherState> NewsFetcherStates => Set<NewsFetcherState>();
+    public DbSet<NewsCategory> NewsCategories => Set<NewsCategory>();
+    public DbSet<TelegramChannel> TelegramChannels => Set<TelegramChannel>();
+    public DbSet<TelegramPost> TelegramPosts => Set<TelegramPost>();
+    public DbSet<TelegramPostMedia> TelegramPostMedia => Set<TelegramPostMedia>();
+    public DbSet<TelegramSyncState> TelegramSyncStates => Set<TelegramSyncState>();
+    public DbSet<TelegramSyncHistory> TelegramSyncHistory => Set<TelegramSyncHistory>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        // Legacy report/delete actions also retain Telegram tombstones, preventing a takedown from being reimported.
+        foreach (var deleted in ChangeTracker.Entries<Post>().Where(e => e.State == EntityState.Deleted && e.Entity.FeedType == "Latest").ToList())
+        {
+            var metadata = await TelegramPosts.Include(p => p.Media).SingleOrDefaultAsync(p => p.PostId == deleted.Entity.Id, cancellationToken);
+            if (metadata == null) continue;
+            deleted.State = EntityState.Modified;
+            Entry(metadata).State = EntityState.Modified;
+            TelegramNewsEndpoints.Suppress(metadata, this);
+        }
         var changedEntities = ChangeTracker.Entries()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .Select(entry => entry.Entity)
@@ -34,7 +52,11 @@ public class AppDbContext : DbContext
         var notifications = changedEntities.OfType<Notification>().Select(item => item.RecipientUserId).Distinct().ToList();
         var bookmarkUsers = changedEntities.OfType<PostBookmark>().Select(item => item.UserId).Distinct().ToList();
         var followUsers = changedEntities.OfType<UserFollow>().Select(item => item.FollowerUserId).Distinct().ToList();
-        var feedChanged = changedEntities.Any(entity => entity is User or Post or Comment or PostLike);
+        var socialPostIds = changedEntities.OfType<Comment>().Select(c => c.PostId)
+            .Concat(changedEntities.OfType<PostLike>().Select(l => l.PostId)).Distinct().ToArray();
+        var socialSections = socialPostIds.Length == 0 ? [] : await Posts.AsNoTracking().Where(p => socialPostIds.Contains(p.Id)).Select(p => p.FeedType).Distinct().ToArrayAsync(cancellationToken);
+        var feedChanged = socialSections.Contains("Tech") || changedEntities.Any(entity => entity is User || entity is Post { FeedType: "Tech" });
+        var latestChanged = socialSections.Contains("Latest") || changedEntities.Any(entity => entity is TelegramPost or cd_newsfeed.Models.TelegramPostMedia or TelegramChannel || entity is Post { FeedType: "Latest" });
         var moderationChanged = changedEntities.Any(entity => entity is PostReport || entity is Post { Status: "Pending" or "Approved" or "Rejected" });
 
         var result = await base.SaveChangesAsync(cancellationToken);
@@ -42,6 +64,8 @@ public class AppDbContext : DbContext
 
         if (feedChanged)
             await TryPublishAsync(() => _hub.Clients.Group(FeedHub.FeedGroup).SendAsync("FeedChanged", cancellationToken: CancellationToken.None));
+        if (latestChanged && _enableTelegramEvents)
+            await TryPublishAsync(() => _hub.Clients.Group(FeedHub.LatestGroup).SendAsync("LatestNewsChanged", cancellationToken: CancellationToken.None));
         if (moderationChanged)
             await TryPublishAsync(() => _hub.Clients.Group(FeedHub.AdminGroup).SendAsync("ModerationChanged", cancellationToken: CancellationToken.None));
         foreach (var userId in notifications)
@@ -106,6 +130,8 @@ public class AppDbContext : DbContext
             entity.Property(p => p.Tag).IsRequired().HasMaxLength(50);
             entity.Property(p => p.Status).IsRequired().HasMaxLength(50);
             entity.Property(p => p.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(p => p.FeedType).HasMaxLength(10).HasDefaultValue("Tech");
+            entity.HasIndex(p => new { p.FeedType, p.Status, p.CreatedAt, p.Id });
 
             entity.HasMany(p => p.Comments)
                 .WithOne(c => c.Post)
@@ -187,5 +213,30 @@ public class AppDbContext : DbContext
             entity.Property(state => state.IsEnabled).HasDefaultValue(true);
             entity.Property(state => state.DefaultSourcesSeeded).HasDefaultValue(false);
         });
+
+        modelBuilder.Entity<NewsCategory>().HasIndex(c => c.Name).IsUnique();
+        modelBuilder.Entity<TelegramChannel>(entity =>
+        {
+            entity.HasIndex(c => c.Username).IsUnique();
+            entity.HasIndex(c => c.TelegramChannelId).IsUnique();
+            entity.HasIndex(c => new { c.IsActive, c.NextSyncAtUtc });
+            entity.Property(c => c.Version).IsConcurrencyToken();
+            entity.HasOne(c => c.Category).WithMany().HasForeignKey(c => c.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<TelegramPost>(entity =>
+        {
+            entity.HasKey(p => p.PostId);
+            entity.HasIndex(p => new { p.TelegramChannelId, p.ImportKey }).IsUnique();
+            entity.HasIndex(p => new { p.TelegramChannelId, p.TelegramMessageId }).IsUnique();
+            entity.HasOne(p => p.Post).WithOne(p => p.TelegramPost).HasForeignKey<TelegramPost>(p => p.PostId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(p => p.Channel).WithMany().HasForeignKey(p => p.TelegramChannelId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<TelegramPostMedia>(entity =>
+        {
+            entity.HasIndex(m => new { m.TelegramChannelId, m.TelegramMessageId }).IsUnique();
+            entity.HasIndex(m => m.FilePath);
+            entity.HasOne(m => m.TelegramPost).WithMany(p => p.Media).HasForeignKey(m => m.TelegramPostId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<TelegramSyncHistory>().HasIndex(h => new { h.TelegramChannelId, h.StartedAtUtc });
     }
 }

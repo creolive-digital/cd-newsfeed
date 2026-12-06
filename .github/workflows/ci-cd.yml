@@ -32,6 +32,20 @@ jobs:
       - name: Run integration tests
         run: dotnet test ./NewsFeed.Tests/NewsFeed.Tests.csproj --configuration Release
 
+      - name: Install browser for UI checks
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify Latest News UI with mocked Telegram content
+        run: npm run test:ui
+
+      - name: Upload UI verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegram-ui-checks
+          path: test-results/
+          if-no-files-found: ignore
+
       - name: Publish application
         run: dotnet publish ./cd-newsfeed.csproj --configuration Release --output ./publish
 
@@ -100,6 +114,8 @@ jobs:
             sudo chmod 600 /etc/sinhala-news/sinhala-news.env
             sudo install -d -o sinhala-news -g sinhala-news -m 750 /var/www/sinhala-news/wwwroot/uploads/profiles
             sudo install -d -o sinhala-news -g sinhala-news -m 750 /var/www/sinhala-news/wwwroot/uploads/posts
+            sudo install -d -o sinhala-news -g sinhala-news -m 700 /var/lib/sinhala-news/telegram
+            sudo install -d -o sinhala-news -g sinhala-news -m 700 /var/lib/sinhala-news/telegram/media
             sudo chown -R sinhala-news:sinhala-news /var/www/sinhala-news/wwwroot/uploads
             sudo systemctl restart sinhala-news.service
             sudo systemctl is-active --quiet sinhala-news.service

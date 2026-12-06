@@ -5,6 +5,7 @@ const css = fs.readFileSync(cssPath, 'utf8');
 const assetRoots = [
   path.resolve(__dirname, '../node_modules/@fontsource-variable/inter/files'),
   path.resolve(__dirname, '../node_modules/@fontsource-variable/noto-sans-sinhala/files'),
+  path.resolve(__dirname, '../node_modules/@fontsource-variable/noto-sans-tamil/files'),
   path.resolve(__dirname, '../node_modules/material-symbols')
 ];
 for (const [, rawUrl] of css.matchAll(/url\((?:"|')?([^"')]+)(?:"|')?\)/g)) {

@@ -1,0 +1,53 @@
+.news-section-nav { display:flex; align-items:center; gap:.5rem; padding:.8rem; border-bottom:1px solid var(--app-line); background:var(--app-panel); }
+body[data-news-section="Latest"] { font-family:'Inter Variable','Noto Sans Sinhala Variable','Noto Sans Tamil Variable',sans-serif; }
+.news-section-nav button { display:flex; flex:1; align-items:center; justify-content:center; gap:.5rem; min-height:2.8rem; border:1px solid transparent; border-radius:.8rem; font-size:.85rem; font-weight:700; color:var(--app-muted); }
+.news-section-nav button[aria-pressed="true"] { background:color-mix(in srgb,var(--app-accent) 12%,transparent); color:var(--app-accent); border-color:color-mix(in srgb,var(--app-accent) 25%,transparent); }
+.news-section-nav a { padding:.5rem; font-size:.8rem; color:var(--app-accent); }
+.latest-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem; padding:1rem; background:var(--app-panel); }
+.latest-filters.hidden,.new-posts-notice.hidden { display:none; }
+.latest-intro { grid-column:1/-1; font-size:.78rem; line-height:1.65; color:var(--app-muted); margin-bottom:.3rem; }
+.latest-filters label { display:grid; gap:.3rem; font-size:.7rem; color:var(--app-muted); }
+.latest-filters select,.latest-filters input { width:100%; min-width:0; min-height:2.5rem; border:1px solid var(--app-line); border-radius:.5rem; background:var(--app-bg); color:inherit; padding:.4rem; font-size:.78rem; }
+[data-news-section="Latest"] #tech-timeline-tabs,[data-news-section="Latest"] #tech-category-filters,[data-news-section="Latest"] #create-post-card,[data-news-section="Latest"] #feed-sort,[data-news-section="Latest"] #feed-onboarding { display:none!important; }
+[data-news-section="Latest"] #feed-right-rail { display:none!important; }
+@media(min-width:1280px) { body[data-news-section="Latest"]:not(.latest-guest) #feed-layout { grid-template-columns:235px minmax(0,650px); justify-content:center; } }
+.latest-guest #feed-left-rail,.latest-guest #feed-right-rail,.latest-guest #app-bottom-nav { display:none!important; }
+.latest-guest #feed-layout { display:block; max-width:700px; margin:auto; }
+.latest-guest #feed-view { padding-top:0; }
+.latest-card-header { display:flex; gap:.7rem; align-items:center; padding:1rem; }
+.latest-card-header h2 { font-size:.9rem; font-weight:750; overflow-wrap:anywhere; }
+.latest-card-header time { font-size:.72rem; color:var(--app-muted); }
+.latest-avatar { display:grid; place-items:center; flex-shrink:0; width:2.7rem; height:2.7rem; border-radius:50%; background:color-mix(in srgb,var(--app-accent) 12%,transparent); overflow:hidden; color:var(--app-accent); }
+.latest-avatar img { width:100%; height:100%; object-fit:cover; }
+.latest-category-badge { margin-left:auto; max-width:35%; padding:.3rem .6rem; border:1px solid var(--app-line); border-radius:999px; color:var(--app-accent); font-size:.65rem; }
+.latest-gallery { display:flex; width:100%; gap:.5rem; overflow-x:auto; scroll-snap-type:x mandatory; background:var(--app-bg); }
+.latest-gallery button { display:block; flex:0 0 100%; width:100%; position:relative; scroll-snap-align:start; }
+.latest-gallery img { display:block; width:100%; height:auto; max-height:680px; object-fit:contain; }
+.latest-gallery button>span { position:absolute; right:.75rem; bottom:.75rem; padding:.25rem .6rem; border-radius:999px; background:#000b; color:#fff; font-size:.72rem; }
+.latest-caption { padding:1rem; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.9rem; line-height:1.9; }
+.latest-caption a,.latest-comments a { color:var(--app-accent); text-decoration:underline; }
+.latest-caption summary { cursor:pointer; font-size:.8rem; color:var(--app-accent); margin:.5rem 0; }
+.latest-attribution { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.5rem; padding:0 1rem 1rem; font-size:.72rem; color:var(--app-muted); }
+.latest-attribution a { color:var(--app-accent); font-weight:700; }
+.latest-actions { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
+.latest-actions button { display:flex; align-items:center; justify-content:center; gap:.4rem; font-size:.75rem; }
+.latest-actions .material-symbols-outlined { font-size:1.1rem; }
+.latest-comments { padding:1rem; font-size:.8rem; }
+.latest-comments form { display:flex; gap:.5rem; margin-top:.75rem; }
+.latest-comments input { min-width:0; flex:1; padding:.6rem; border:1px solid var(--app-line); border-radius:.5rem; background:var(--app-bg); }
+.latest-comments button { padding:.5rem; color:var(--app-accent); }
+.latest-empty { margin:1rem; padding:3rem 1.3rem; border:1px solid var(--app-line); border-radius:1rem; text-align:center; color:var(--app-muted); font-size:.85rem; line-height:1.8; }
+.latest-empty h2 { font-size:1rem; color:var(--app-accent); font-weight:750; }
+.latest-empty button { padding:.5rem 1rem; color:var(--app-accent); }
+.latest-skeleton { margin:1rem; padding:1rem; border:1px solid var(--app-line); border-radius:1rem; }
+.latest-skeleton div { height:2.5rem; margin-bottom:1rem; border-radius:.6rem; background:var(--app-line); animation:latest-pulse 1.4s ease-in-out infinite alternate; }
+.latest-skeleton div:nth-child(2) { height:22rem; }
+@keyframes latest-pulse { to { opacity:.35; } }
+#latest-lightbox { width:min(96vw,1200px); max-height:96dvh; padding:.5rem; border:1px solid var(--app-line); border-radius:.8rem; background:var(--app-panel); color:inherit; }
+#latest-lightbox::backdrop { background:#000d; }
+#latest-lightbox img { display:block; max-width:100%; height:auto; max-height:85dvh; object-fit:contain; margin:auto; }
+.latest-lightbox-toolbar { display:flex; justify-content:flex-end; align-items:center; gap:1rem; padding:.4rem; font-size:.85rem; }
+.latest-lightbox-toolbar button { min-height:2.5rem; min-width:2.5rem; }
+.latest-lightbox-toolbar button:disabled { opacity:.25; }
+@media(max-width:600px) { .latest-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } .latest-card-header { padding:.85rem; } .latest-caption { padding:.85rem; } .latest-category-badge { font-size:.6rem; } }
+@media(prefers-reduced-motion:reduce) { .latest-skeleton div { animation:none; } }

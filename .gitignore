@@ -15,3 +15,11 @@ wwwroot/css/app.min.css
 wwwroot/js/signalr.min.js
 wwwroot/css/files/
 wwwroot/css/material-symbols-outlined.woff2
+App_Data/
+*.session
+*.session.*
+*.session.dat
+*.session.dat.*
+*.owner.lock
+test-results/
+playwright-report/

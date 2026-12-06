@@ -273,14 +273,14 @@ public class NewsUpdaterService : BackgroundService
         const int maxRemoteImageAttemptsPerRun = 12;
         var seenCandidateTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var knownTranslatedTitles = (await db.Posts.AsNoTracking()
-                .Where(post => post.IsAutoNews && post.Status == "Approved")
+                .Where(post => post.IsAutoNews && post.FeedType == "Tech" && post.Status == "Approved")
                 .Select(post => post.SinhalaTitle)
                 .ToListAsync(stoppingToken))
             .Select(NormalizeStoryTitle)
             .Where(title => title.Length >= 16)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var existingArticleLinks = await db.Posts.AsNoTracking()
-            .Where(post => post.IsAutoNews && post.Link != null)
+            .Where(post => post.IsAutoNews && post.FeedType == "Tech" && post.Link != null)
             .Select(post => new { post.Id, post.Link })
             .ToListAsync(stoppingToken);
         var knownStoryIdsByUrl = existingArticleLinks
@@ -426,7 +426,7 @@ public class NewsUpdaterService : BackgroundService
         // Work through stored imports too, including articles that have fallen out
         // of their publisher's latest RSS page since they were first imported.
         var imageBackfillPosts = await db.Posts
-            .Where(post => post.IsAutoNews && post.Status == "Approved" &&
+            .Where(post => post.IsAutoNews && post.FeedType == "Tech" && post.Status == "Approved" &&
                            (post.ImageUrl == null || post.ImageUrl == "" ||
                             post.ImageUrl.StartsWith("http://") || post.ImageUrl.StartsWith("https://")))
             .OrderByDescending(post => post.CreatedAt)

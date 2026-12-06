@@ -35,6 +35,8 @@
   <link rel="icon" type="image/png" href="/logos/mini-logo.png" />
 
   <script src="/js/signalr.min.js"></script>
+  <script src="/js/telegram-news.js" defer></script>
+  <link rel="stylesheet" href="/css/telegram-news.css" />
 </head>
 <body class="bg-background text-on-surface min-h-screen flex flex-col relative selection:bg-primary selection:text-on-primary">
 
@@ -144,6 +146,7 @@
       </div>
 
       <!-- Auth Card -->
+      <button type="button" class="mb-4 rounded-xl border border-primary/30 bg-primary/10 p-3 text-sm font-bold text-primary" onclick="browseLatestNews()">Browse Latest News</button>
       <div class="bg-surface-container/80 backdrop-blur-2xl rounded-2xl p-6 shadow-2xl border border-surface-container-high relative overflow-hidden">
         
         <!-- Auth Tabs (Login / Register) -->
@@ -276,8 +279,21 @@
       </aside>
 
       <section id="feed-column" class="min-w-0 border-x border-surface-container-high/70">
+        <nav class="news-section-nav" aria-label="News sections">
+          <button id="tech-news-tab" type="button" aria-pressed="true" onclick="switchNewsSection('Tech')"><span class="material-symbols-outlined" aria-hidden="true">memory</span>Tech News</button>
+          <button id="latest-news-tab" type="button" aria-pressed="false" onclick="switchNewsSection('Latest')"><span class="material-symbols-outlined" aria-hidden="true">newspaper</span>Latest News</button>
+          <a id="latest-signin" class="hidden" href="/">Sign in</a>
+        </nav>
+        <div id="latest-filters" class="hidden latest-filters">
+          <p class="latest-intro">News from authorized publishers, collected using the Telegram API. Original images and captions, with source attribution.</p>
+          <label>Category<select id="latest-category" onchange="loadFeed()"><option value="">All categories</option></select></label>
+          <label>Language<select id="latest-language" onchange="loadFeed()"><option value="">All languages</option><option>Sinhala</option><option>English</option><option>Tamil</option><option>Other</option></select></label>
+          <label>Source<select id="latest-source" onchange="loadFeed()"><option value="">All sources</option></select></label>
+          <label>From<input id="latest-from" type="date" onchange="loadFeed()" /></label>
+          <label>To<input id="latest-to" type="date" onchange="loadFeed()" /></label>
+        </div>
         <div class="flex flex-col gap-3 px-3 pt-3 sm:px-4">
-          <div class="sticky top-16 z-30 -mx-3 grid grid-cols-2 border-b border-surface-container-high bg-surface/95 backdrop-blur sm:-mx-4" role="tablist" aria-label="Feed timeline">
+          <div id="tech-timeline-tabs" class="sticky top-16 z-30 -mx-3 grid grid-cols-2 border-b border-surface-container-high bg-surface/95 backdrop-blur sm:-mx-4" role="tablist" aria-label="Feed timeline">
             <button id="feed-for-you-tab" type="button" role="tab" aria-selected="true" onclick="setFollowingFeed(false)" class="relative px-3 py-4 text-sm font-bold text-on-surface after:absolute after:inset-x-8 after:bottom-0 after:h-1 after:rounded-full after:bg-primary">For you</button>
             <button id="feed-following-tab" type="button" role="tab" aria-selected="false" onclick="setFollowingFeed(true)" class="relative px-3 py-4 text-sm text-on-surface-variant hover:bg-surface-container-high/60">Following</button>
           </div>
@@ -322,7 +338,7 @@
     </div>
 
     <!-- Category Filter Carousel -->
-    <div class="w-full overflow-x-auto no-scrollbar py-1">
+    <div id="tech-category-filters" class="w-full overflow-x-auto no-scrollbar py-1">
       <div class="flex items-center gap-2 min-w-max">
         <button id="filter-all" class="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary text-on-primary font-semibold text-xs shadow-[0_0_12px_rgba(76,215,246,0.35)] transition-all" onclick="filterByTag('All')">
           <span class="material-symbols-outlined text-[16px]">bolt</span>
@@ -836,6 +852,7 @@
   <script>
     // App State
     let currentUser = null;
+    let newsSection = 'Tech';
     let allPosts = [];
     let currentFilter = 'All';
     let showingSavedPosts = false;
@@ -1008,6 +1025,7 @@
           await loadFeed();
         } else {
           renderUnauthenticatedState();
+          if (new URLSearchParams(location.search).get('section') === 'latest') browseLatestNews();
         }
       } catch (err) {
         renderUnauthenticatedState();
@@ -1108,6 +1126,7 @@
       setLiveConnectionState('connecting');
       const connection = new signalR.HubConnectionBuilder().withUrl('/hubs/feed').withAutomaticReconnect().build();
       connection.on('FeedChanged', () => refreshFeedLive());
+      connection.on('LatestNewsChanged', () => { if (newsSection === 'Latest') refreshLatestNews(); });
       connection.on('NotificationsChanged', () => loadNotifications());
       connection.on('ModerationChanged', () => {
         if (currentUser?.role === 'Admin' && !document.getElementById('admin-modal').classList.contains('hidden')) {
@@ -1141,6 +1160,7 @@
     }
 
     async function refreshFeedLive() {
+      if (newsSection === 'Latest') return refreshLatestNews();
       if (!currentUser) return;
       if (realtimeFeedRefresh) { realtimeFeedQueued = true; return realtimeFeedRefresh; }
       realtimeFeedRefresh = (async () => {
@@ -1152,6 +1172,7 @@
           return response.json();
         }));
         const refreshedPosts = pages.flatMap(page => page.items || page);
+        if (newsSection !== 'Tech') return;
         const previousIds = new Set(allPosts.map(post => post.id));
         const newPosts = allPosts.length ? refreshedPosts.filter(post => !previousIds.has(post.id)) : [];
         if (newPosts.length) {
@@ -1271,6 +1292,7 @@
     }
 
     async function loadFeedOnboarding() {
+      if (newsSection === 'Latest') return;
       const panel = document.getElementById('feed-onboarding');
       if (!panel || !currentUser) return;
       const dismissedKey = `techpulse-onboarding-dismissed-${currentUser.id}`;
@@ -1785,6 +1807,8 @@
 
     // 3. Feed & Posts Handling
     async function loadFeed(append = false) {
+      if (newsSection === 'Latest') return loadLatestNews(append);
+      const sectionAtRequest = newsSection;
       if (append && pendingLivePostCount) return loadFeed(false);
       const container = document.getElementById('posts-container');
       const refreshStatus = document.getElementById('feed-refresh-status');
@@ -1809,6 +1833,7 @@
         }
         if (!res.ok) throw new Error('The news feed is temporarily unavailable. Please try again.');
         const payload = await res.json();
+        if (sectionAtRequest !== newsSection) return;
         const items = Array.isArray(payload) ? payload : payload.items;
         allPosts = append ? [...allPosts, ...items.filter(item => !allPosts.some(existing => existing.id === item.id))] : items;
         feedPage = payload.page || 1;
@@ -1914,10 +1939,12 @@
     }
 
     function toggleSavedPosts() {
+      if (newsSection === 'Latest' && !currentUser) { showToast('Sign in to view saved news.', 'info'); return; }
       showingSavedPosts = !showingSavedPosts;
       const button = document.getElementById('saved-posts-toggle');
       button.setAttribute('aria-pressed', String(showingSavedPosts));
       button.className = `inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${showingSavedPosts ? 'border-primary/40 bg-primary/15 text-primary' : 'border-surface-container-high bg-surface-container-low text-on-surface-variant hover:text-primary'}`;
+      if (newsSection === 'Latest') { loadLatestNews(); return; }
       renderPosts();
     }
 
@@ -1965,6 +1992,7 @@
     }
 
     function renderPosts() {
+      if (newsSection === 'Latest') return renderLatestNews();
       const container = document.getElementById('posts-container');
       renderExploreSidebar();
       const query = document.getElementById('feed-search').value.trim().toLocaleLowerCase();

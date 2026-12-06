@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace NewsFeed.Tests;
 
-public sealed class NewsFeedApplicationFactory : WebApplicationFactory<Program>
+public class NewsFeedApplicationFactory : WebApplicationFactory<Program>
 {
     private readonly Dictionary<string, string?> _testConfiguration = new()
     {

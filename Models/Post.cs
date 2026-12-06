@@ -15,6 +15,8 @@ public class Post
     public int? AuthorId { get; set; }
     public User? Author { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string FeedType { get; set; } = "Tech";
+    public TelegramPost? TelegramPost { get; set; }
 
     public ICollection<Comment> Comments { get; set; } = new List<Comment>();
 }

@@ -19,7 +19,16 @@
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <PackageReference Include="System.ServiceModel.Syndication" Version="10.0.15" />
+    <PackageReference Include="WTelegramClient" Version="4.4.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Remove="App_Data/**;publish-check/**;tests/**;test-results/**;playwright-report/**" />
+    <None Remove="App_Data/**;publish-check/**;tests/**;test-results/**;playwright-report/**" />
+    <Compile Remove="publish-check/**" />
   </ItemGroup>
 
 </Project>

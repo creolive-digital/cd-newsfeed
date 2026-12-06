@@ -55,6 +55,27 @@ namespace cd_newsfeed.Data.Migrations
                     b.ToTable("Comments");
                 });
 
+            modelBuilder.Entity("cd_newsfeed.Models.NewsCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("NewsCategories");
+                });
+
             modelBuilder.Entity("cd_newsfeed.Models.NewsFetcherState", b =>
                 {
                     b.Property<int>("Id")
@@ -210,6 +231,13 @@ namespace cd_newsfeed.Data.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
+                    b.Property<string>("FeedType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("Tech");
+
                     b.Property<string>("ImageUrl")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -250,6 +278,8 @@ namespace cd_newsfeed.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AuthorId");
+
+                    b.HasIndex("FeedType", "Status", "CreatedAt", "Id");
 
                     b.ToTable("Posts");
                 });
@@ -350,6 +380,304 @@ namespace cd_newsfeed.Data.Migrations
                     b.HasIndex("Status", "CreatedAt");
 
                     b.ToTable("PostReports");
+                });
+
+            modelBuilder.Entity("cd_newsfeed.Models.TelegramChannel", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BackfillHighWatermark")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BackfillOffsetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("DisplayPriority")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InitialFetchLimit")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsAutoPublishEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("LastMessageId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastSuccessfulSyncAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastSyncedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MaxPostsPerSync")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("NextSyncAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PermissionNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("PermissionRecordedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("PermissionRecordedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProfileImagePath")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ReconcileAfterMessageId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RedistributionPermissionStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("RetentionDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SyncIntervalSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<long>("TelegramChannelId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("TelegramChannelId")
+                        .IsUnique();
+
+                    b.HasIndex("Username")
+                        .IsUnique();
+
+                    b.HasIndex("IsActive", "NextSyncAtUtc");
+
+                    b.ToTable("TelegramChannels");
+                });
+
+            modelBuilder.Entity("cd_newsfeed.Models.TelegramPost", b =>
+                {
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("EditedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("GroupedMediaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ImportKey")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("ImportedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSuppressed")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("TelegramChannelId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TelegramMessageId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PostId");
+
+                    b.HasIndex("TelegramChannelId", "ImportKey")
+                        .IsUnique();
+
+                    b.HasIndex("TelegramChannelId", "TelegramMessageId")
+                        .IsUnique();
+
+                    b.ToTable("TelegramPosts");
+                });
+
+            modelBuilder.Entity("cd_newsfeed.Models.TelegramPostMedia", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Caption")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EntitiesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<long>("FileSize")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("RemotePhotoId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TelegramChannelId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TelegramMessageId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TelegramPostId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ThumbnailPath")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FilePath");
+
+                    b.HasIndex("TelegramPostId");
+
+                    b.HasIndex("TelegramChannelId", "TelegramMessageId")
+                        .IsUnique();
+
+                    b.ToTable("TelegramPostMedia");
+                });
+
+            modelBuilder.Entity("cd_newsfeed.Models.TelegramSyncHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ImportedCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Success")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("TelegramChannelId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TelegramChannelId", "StartedAtUtc");
+
+                    b.ToTable("TelegramSyncHistory");
+                });
+
+            modelBuilder.Entity("cd_newsfeed.Models.TelegramSyncState", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("FloodWaitUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsPaused")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TelegramSyncStates");
                 });
 
             modelBuilder.Entity("cd_newsfeed.Models.User", b =>
@@ -535,9 +863,57 @@ namespace cd_newsfeed.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("cd_newsfeed.Models.TelegramChannel", b =>
+                {
+                    b.HasOne("cd_newsfeed.Models.NewsCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("cd_newsfeed.Models.TelegramPost", b =>
+                {
+                    b.HasOne("cd_newsfeed.Models.Post", "Post")
+                        .WithOne("TelegramPost")
+                        .HasForeignKey("cd_newsfeed.Models.TelegramPost", "PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("cd_newsfeed.Models.TelegramChannel", "Channel")
+                        .WithMany()
+                        .HasForeignKey("TelegramChannelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Channel");
+
+                    b.Navigation("Post");
+                });
+
+            modelBuilder.Entity("cd_newsfeed.Models.TelegramPostMedia", b =>
+                {
+                    b.HasOne("cd_newsfeed.Models.TelegramPost", "TelegramPost")
+                        .WithMany("Media")
+                        .HasForeignKey("TelegramPostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TelegramPost");
+                });
+
             modelBuilder.Entity("cd_newsfeed.Models.Post", b =>
                 {
                     b.Navigation("Comments");
+
+                    b.Navigation("TelegramPost");
+                });
+
+            modelBuilder.Entity("cd_newsfeed.Models.TelegramPost", b =>
+                {
+                    b.Navigation("Media");
                 });
 
             modelBuilder.Entity("cd_newsfeed.Models.User", b =>

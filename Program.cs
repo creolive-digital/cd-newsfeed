@@ -13,7 +13,12 @@ using cd_newsfeed.Data;
 using cd_newsfeed.Models;
 using cd_newsfeed.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(args.Where(argument => argument != "--telegram-auth").ToArray());
+if (args.Contains("--telegram-auth", StringComparer.Ordinal))
+{
+    Environment.ExitCode = await TelegramSession.AuthenticateAsync(builder.Configuration.GetSection("Telegram").Get<TelegramOptions>() ?? new(), builder.Environment);
+    return;
+}
 var isNonProductionEnvironment = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
 var requireSecureCookies = builder.Configuration.GetValue<bool?>("Authentication:RequireSecureCookies")
     ?? !isNonProductionEnvironment;
@@ -21,25 +26,22 @@ var enableHttpsRedirection = builder.Configuration.GetValue<bool?>("HttpsRedirec
     ?? !isNonProductionEnvironment;
 
 // 1. Configure a test-only in-memory database or the normal MSSQL database.
-var useInMemoryDb = bool.TryParse(builder.Configuration["USE_INMEMORY_DB"], out var inMemoryDbEnabled)
-    && inMemoryDbEnabled;
-var configuredConnectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-if (!useInMemoryDb && builder.Environment.IsProduction() && string.IsNullOrWhiteSpace(configuredConnectionString))
+builder.Services.AddDbContext<AppDbContext>((provider, options) =>
 {
-    throw new InvalidOperationException("ConnectionStrings:DefaultConnection must be configured in production.");
-}
-var connectionString = configuredConnectionString
-    ?? "Server=(localdb)\\MSSQLLocalDB;Database=CdNewsfeedDb;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true;";
-var inMemoryDatabaseName = builder.Configuration["INMEMORY_DB_NAME"] ?? "CdNewsfeed";
-
-builder.Services.AddDbContext<AppDbContext>(options =>
-{
+    // Resolve after the host is built so WebApplicationFactory/CI configuration is applied before choosing persistence.
+    var configuration = provider.GetRequiredService<IConfiguration>();
+    var environment = provider.GetRequiredService<IHostEnvironment>();
+    var useInMemoryDb = configuration.GetValue<bool>("USE_INMEMORY_DB");
     if (useInMemoryDb)
     {
-        options.UseInMemoryDatabase(inMemoryDatabaseName);
+        options.UseInMemoryDatabase(configuration["INMEMORY_DB_NAME"] ?? "CdNewsfeed");
     }
     else
     {
+        var configuredConnectionString = configuration.GetConnectionString("DefaultConnection");
+        if (environment.IsProduction() && string.IsNullOrWhiteSpace(configuredConnectionString))
+            throw new InvalidOperationException("ConnectionStrings:DefaultConnection must be configured in production.");
+        var connectionString = configuredConnectionString ?? "Server=(localdb)\\MSSQLLocalDB;Database=CdNewsfeedDb;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true;";
         options.UseSqlServer(connectionString);
     }
 });
@@ -62,6 +64,16 @@ builder.Services.AddHttpClient<GeminiImageGenerator>(client =>
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 6 * 1024 * 1024);
 builder.Services.AddSingleton<NewsUpdaterService>();
 builder.Services.AddHostedService<NewsUpdaterService>(provider => provider.GetRequiredService<NewsUpdaterService>());
+builder.Services.AddOptions<TelegramOptions>().BindConfiguration("Telegram")
+    .Validate(o => !o.Enabled || (o.RequestTimeoutSeconds is >= 10 and <= 600 && o.MaxImageSizeMB is >= 1 and <= 50 &&
+        o.DefaultSyncIntervalSeconds is >= 30 and <= 86400 && o.InitialFetchLimit is >= 1 and <= 100 &&
+        o.MaxPostsPerSync is >= 1 and <= 500 && o.RetentionDays is >= 1 and <= 365),
+        "Telegram synchronization settings are out of range.");
+builder.Services.AddSingleton<ITelegramGateway, WTelegramGateway>();
+builder.Services.AddSingleton<ITelegramMediaStorage, LocalTelegramMediaStorage>();
+builder.Services.AddSingleton<TelegramNewsUpdaterService>();
+if (!builder.Environment.IsEnvironment("Testing"))
+    builder.Services.AddHostedService<TelegramNewsUpdaterService>(provider => provider.GetRequiredService<TelegramNewsUpdaterService>());
 
 // 3. Password Hasher
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -119,6 +131,11 @@ builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("telegram-admin", context => RateLimitPartition.GetFixedWindowLimiter(
+        GetClientRateLimitKey(context), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true
+        }));
     options.AddPolicy("auth-login", context => RateLimitPartition.GetFixedWindowLimiter(
         GetClientRateLimitKey(context), _ => new FixedWindowRateLimiterOptions
         {
@@ -173,6 +190,7 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var useInMemoryDb = db.Database.IsInMemory();
     var hasInitialMigration = false;
     if (useInMemoryDb)
     {
@@ -333,6 +351,15 @@ await using (var scope = app.Services.CreateAsyncScope())
         await db.SaveChangesAsync();
     }
 
+    if (!await db.TelegramSyncStates.AnyAsync()) db.TelegramSyncStates.Add(new TelegramSyncState());
+    if (!await db.NewsCategories.AnyAsync())
+    {
+        var categories = builder.Configuration.GetSection("Telegram").Get<TelegramOptions>()?.Categories ?? new TelegramOptions().Categories;
+        db.NewsCategories.AddRange(categories.Where(name => !string.IsNullOrWhiteSpace(name) && name.Length <= 80)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Select(name => new NewsCategory { Name = name }));
+    }
+    await db.SaveChangesAsync();
+
     // Hide legacy canned seed articles. Keep any associated user discussions intact.
     var legacySeedPosts = await db.Posts
         .Where(p => p.IsAutoNews && (p.Link == "https://techcrunch.com/category/artificial-intelligence/" || p.Link == "https://www.theverge.com/tech"))
@@ -408,6 +435,7 @@ app.UseAuthorization();
 app.MapGet("/admin", (IWebHostEnvironment environment) =>
     Results.File(Path.Combine(environment.WebRootPath, "admin", "index.html"), "text/html"));
 app.MapHub<FeedHub>("/hubs/feed").RequireAuthorization();
+app.MapTelegramNews();
 
 // ==========================================
 // Authentication & User Endpoints
@@ -1149,7 +1177,7 @@ app.MapGet("/api/feed", async (HttpContext httpContext, AppDbContext db, int pag
     var freshNewsAfter = DateTime.UtcNow.AddDays(-30);
     var query = db.Posts
         .AsNoTracking()
-        .Where(p => p.Status == "Approved" && (!p.IsAutoNews || p.CreatedAt >= freshNewsAfter))
+        .Where(p => p.FeedType == "Tech" && p.Status == "Approved" && (!p.IsAutoNews || p.CreatedAt >= freshNewsAfter))
         ;
     if (!string.IsNullOrWhiteSpace(tag) && !string.Equals(tag, "All", StringComparison.OrdinalIgnoreCase))
     {
@@ -1540,7 +1568,7 @@ admin.MapGet("/news-health", async (AppDbContext db, CancellationToken cancellat
             source.LastError
         })
         .ToListAsync(cancellationToken);
-    var autoNews = db.Posts.AsNoTracking().Where(post => post.IsAutoNews);
+    var autoNews = db.Posts.AsNoTracking().Where(post => post.IsAutoNews && post.FeedType == "Tech");
     return Results.Ok(new
     {
         checkedAt = now,
@@ -1694,7 +1722,7 @@ admin.MapGet("/news", async (AppDbContext db, int page = 1, int pageSize = 30) =
 {
     page = Math.Max(1, page);
     pageSize = Math.Clamp(pageSize, 1, 100);
-    var query = db.Posts.AsNoTracking().Where(post => post.IsAutoNews);
+    var query = db.Posts.AsNoTracking().Where(post => post.IsAutoNews && post.FeedType == "Tech");
     var total = await query.CountAsync();
     var items = await query.OrderByDescending(post => post.CreatedAt).ThenByDescending(post => post.Id)
         .Skip((page - 1) * pageSize).Take(pageSize)
@@ -1741,7 +1769,7 @@ admin.MapPatch("/community-posts/{id:int}/visibility", async (int id, SetNewsVis
 
 admin.MapPatch("/news/{id:int}/visibility", async (int id, SetNewsVisibilityRequest request, AppDbContext db) =>
 {
-    var post = await db.Posts.FirstOrDefaultAsync(item => item.Id == id && item.IsAutoNews);
+    var post = await db.Posts.FirstOrDefaultAsync(item => item.Id == id && item.IsAutoNews && item.FeedType == "Tech");
     if (post == null) return Results.NotFound(new { message = "Imported news story not found." });
     post.Status = request.Visible ? "Approved" : "Hidden";
     await db.SaveChangesAsync();
@@ -1750,7 +1778,7 @@ admin.MapPatch("/news/{id:int}/visibility", async (int id, SetNewsVisibilityRequ
 
 admin.MapDelete("/news/{id:int}", async (int id, AppDbContext db) =>
 {
-    var post = await db.Posts.FirstOrDefaultAsync(item => item.Id == id && item.IsAutoNews);
+    var post = await db.Posts.FirstOrDefaultAsync(item => item.Id == id && item.IsAutoNews && item.FeedType == "Tech");
     if (post == null) return Results.NotFound(new { message = "Imported news story not found." });
     db.Posts.Remove(post);
     await db.SaveChangesAsync();
@@ -1879,7 +1907,7 @@ admin.MapGet("/posts/pending", async (AppDbContext db) =>
 {
     var pendingPosts = await db.Posts
         .AsNoTracking()
-        .Where(p => p.Status == "Pending")
+        .Where(p => p.Status == "Pending" && p.FeedType == "Tech")
         .OrderByDescending(p => p.CreatedAt)
         .Select(p => new
         {
@@ -1919,6 +1947,7 @@ admin.MapPatch("/posts/{id:int}/approve", async (int id, AppDbContext db) =>
         return Results.NotFound(new { message = "Post not found." });
     }
 
+    if (post.FeedType == "Latest") return Results.Conflict(new { message = "Use Telegram Sources moderation to verify redistribution permission before publishing." });
     post.Status = "Approved";
     await db.SaveChangesAsync();
 

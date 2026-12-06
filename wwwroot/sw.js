@@ -1,10 +1,12 @@
-const CACHE_NAME = 'techpulse-shell-v29';
+const CACHE_NAME = 'techpulse-shell-v30';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/css/app.min.css',
   '/js/signalr.min.js',
+  '/js/telegram-news.js',
+  '/css/telegram-news.css',
   '/logos/mini-logo.png',
   '/logos/full-logo.png',
   '/icon.svg',

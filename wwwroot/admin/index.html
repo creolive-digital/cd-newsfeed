@@ -6,6 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#07111f" />
   <title>Admin Management | TechPulse AI</title>
+  <script src="/js/telegram-admin.js" defer></script>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #07111f; color: #e8f1fa; }
     * { box-sizing: border-box; }
@@ -129,6 +130,7 @@
       <nav class="tabs" aria-label="Management sections">
         <button class="tab active" type="button" data-section="overview">Overview</button>
         <button class="tab" type="button" data-section="sources">News sources</button>
+        <button class="tab" type="button" data-section="telegram">Telegram Sources</button>
         <button class="tab" type="button" data-section="stories">Feed stories</button>
         <button class="tab" type="button" data-section="community">Community posts</button>
         <button id="pending-tab" class="tab" type="button" data-section="pending">Post review <span id="pending-count" class="tab-count">0</span></button>
@@ -150,6 +152,17 @@
       <section id="section-sources" class="admin-section hidden">
         <div class="toolbar"><div><h2>News sources</h2><div class="meta">Manage RSS feeds and public news pages; monitor source health by topic.</div></div><div class="inline-actions"><button class="secondary" type="button" onclick="addBuiltInWebsiteSources()">Add trusted websites</button><button class="primary" style="padding:9px 13px;border-radius:9px" type="button" onclick="openSourceDialog()">Add source</button></div></div>
         <div id="sources-list" class="list"></div>
+      </section>
+      <section id="section-telegram" class="admin-section hidden">
+        <div class="toolbar"><div><h2>Telegram Sources</h2><div class="meta">Latest News · original images and captions from authorized publishers</div></div><button class="secondary" type="button" onclick="telegramLoad()">Refresh</button></div>
+        <div class="list">
+          <p id="telegram-message" role="status" aria-live="polite" class="meta"></p>
+          <div id="telegram-status" class="stats"></div>
+          <div class="inline-actions"><button class="secondary" type="button" onclick="telegramPause(true)">Pause</button><button class="secondary" type="button" onclick="telegramPause(false)">Resume</button><button class="secondary" type="button" onclick="telegramControl('sync')">Sync all</button><button class="secondary" type="button" onclick="telegramControl('reconnect')">Reconnect session</button><button class="secondary" type="button" onclick="telegramAuthInstructions()">Reauthenticate</button><button class="secondary" type="button" onclick="telegramControl('cleanup')">Clean up media</button></div>
+          <div class="card"><div class="card-head"><h2>Channels</h2><div class="inline-actions"><button class="secondary" type="button" onclick="telegramCategories()">Manage categories</button><button class="secondary" type="button" onclick="telegramEdit()">Add channel</button></div></div><div id="telegram-channels"></div></div>
+          <div class="card"><div class="card-head"><h2>News moderation</h2><select id="telegram-post-status" class="field" style="width:auto" onchange="telegramPostPage=1;telegramLoadPosts()"><option value="Pending">Pending review</option><option value="Approved">Published</option><option value="Hidden">Hidden / removed</option><option value="">All statuses</option></select></div><div id="telegram-posts"></div><div class="inline-actions"><button class="secondary" type="button" onclick="telegramChangePostPage(-1)">Previous</button><span id="telegram-post-page" class="meta"></span><button id="telegram-post-next" class="secondary" type="button" onclick="telegramChangePostPage(1)">Next</button></div></div>
+          <div class="card"><div class="card-head"><h2>Synchronization history</h2><select id="telegram-history-source" class="field" style="width:auto" onchange="telegramHistoryPage=1;telegramLoadHistory()"><option value="">All channels</option></select></div><div id="telegram-history"></div><div class="inline-actions"><button class="secondary" type="button" onclick="telegramChangeHistoryPage(-1)">Previous</button><span id="telegram-history-page" class="meta"></span><button id="telegram-history-next" class="secondary" type="button" onclick="telegramChangeHistoryPage(1)">Next</button></div></div>
+        </div>
       </section>
       <section id="section-stories" class="admin-section hidden">
         <div class="toolbar"><div><h2>Imported news stories</h2><div id="stories-total" class="meta">Loading stories…</div></div><button class="secondary" type="button" onclick="loadNewsStories()">Refresh list</button></div>
@@ -236,6 +249,7 @@
       document.querySelectorAll('[data-section]').forEach(button => button.classList.toggle('active', button.dataset.section === name));
       document.querySelectorAll('.admin-section').forEach(section => section.classList.toggle('hidden', section.id !== `section-${name}`));
       if (name === 'stories') { loadNewsStories(); loadNewsHealth(); }
+      if (name === 'telegram') telegramLoad();
       if (name === 'community') loadCommunityPosts();
       if (name === 'reports') loadReports();
       if (name === 'overview') { loadInsights(); loadNewsSyncStatus(); loadNewsHealth(); }
