@@ -120,6 +120,16 @@ sudo install -d -o sinhala-news -g sinhala-news -m 700 /var/lib/sinhala-news/tel
 
 The workflow provisions these directories on future authorized deployments. It does not set Telegram secrets or authenticate an account. Configure the environment paths explicitly; defaults under App_Data are intended for local development.
 
+### GitHub Actions deployment with private Telegram settings
+
+The deployment job now reads four encrypted Actions secrets: `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_PHONE_NUMBER`, and `TELEGRAM_SESSION_B64`. Configure these in the repository's **Settings → Secrets and variables → Actions**, or use the GitHub CLI with stdin. Never commit actual values. The session secret contains a Base64 encoding of the authenticated session file; Base64 is only a transport encoding, while GitHub encrypts the stored secret. Session data must never be placed in a public artifact or printed in logs.
+
+`deploy/configure-telegram.sh` receives values through stdin over the existing encrypted SSH deployment connection. It writes a root-owned mode-0600 service EnvironmentFile and bootstraps `/var/lib/sinhala-news/telegram/session.dat` as the service user with mode 0600. An existing server-maintained session is preserved on later deployments. Unrelated environment settings are retained. Automatic publishing stays false. No OTP or two-step password is stored in GitHub or transferred to the server.
+
+Before moving this session to production, stop every local client and disable local automatic Telegram synchronization. Only one installation should actively own the account/session. Do not restart local polling using the same session after production connects. Update the encrypted bootstrap secret after an explicitly authorized reauthentication; keep the live server's newer session intact.
+
+Pushes to `feat/telegram-news-integration` run CI and a read-only VPS readiness check, without deployment. Manual workflow dispatch also runs only the readiness check. That check reports the service database target, applied migrations, health, and session presence without printing credentials or session contents. Pushes to `main` retain the existing backup-and-deploy behavior and require the operator's authorization for any pending production migration.
+
 The application sets session directory/file permissions to 0700/0600 on Unix. On Windows it removes inherited directory ACLs and grants the current service identity full control. Provision a dedicated directory for this purpose, not a shared data root, and use restricted ACLs on existing files. Keep backups encrypted and protect them like an account password: an authenticated session grants account access.
 
 For a future Docker deployment, mount a persistent volume at the configured session/media parent directory. No Docker service is introduced by this change. Do not store the session in the image. `.gitignore` and publish exclusions prevent default App_Data and session artifacts from being committed or shipped. Backup media and the SQL database together to preserve references. Session backups must not be restored into multiple active clients.

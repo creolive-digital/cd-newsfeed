@@ -2,12 +2,14 @@ name: CI and VPS deployment
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/telegram-news-integration]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   test:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       USE_INMEMORY_DB: "true"
@@ -56,6 +58,29 @@ jobs:
           path: ./publish
           if-no-files-found: error
 
+  inspect-vps:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/telegram-news-integration')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out readiness helper
+        uses: actions/checkout@v4
+      - name: Copy read-only readiness helper
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: deploy/inspect-telegram-readiness.sh
+          target: /tmp/cd-newsfeed-readiness
+          strip_components: 1
+      - name: Inspect production database and session status without changing data
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: sudo bash /tmp/cd-newsfeed-readiness/inspect-telegram-readiness.sh
+
   deploy-vps:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -76,7 +101,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "database/backup-sqlserver.sh"
+          source: "database/backup-sqlserver.sh,deploy/configure-telegram.sh"
           target: /tmp
 
       - name: Back up live database before deployment
@@ -98,6 +123,22 @@ jobs:
           source: "./publish/*"
           target: /var/www/sinhala-news
           strip_components: 1
+
+      - name: Install Telegram credentials and bootstrap session privately
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          TELEGRAM_PHONE_NUMBER: ${{ secrets.TELEGRAM_PHONE_NUMBER }}
+          TELEGRAM_SESSION_B64: ${{ secrets.TELEGRAM_SESSION_B64 }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: TELEGRAM_API_ID,TELEGRAM_API_HASH,TELEGRAM_PHONE_NUMBER,TELEGRAM_SESSION_B64
+          script: |
+            set -eu
+            printf '%s\n' "$TELEGRAM_API_ID" "$TELEGRAM_API_HASH" "$TELEGRAM_PHONE_NUMBER" "$TELEGRAM_SESSION_B64" | sudo -n bash /tmp/deploy/configure-telegram.sh
 
       - name: Restart application service
         uses: appleboy/ssh-action@v1.0.3
